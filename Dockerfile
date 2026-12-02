@@ -4,8 +4,8 @@
 FROM node:24-slim AS builder
 
 ENV PNPM_HOME="/pnpm" \
-    PATH="$PNPM_HOME:$PATH" \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+ENV PATH="$PNPM_HOME:$PATH"
 
 RUN npm install -g pnpm@10.6.5 \
     && pnpm config set fetch-retries 5 \
