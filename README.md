@@ -67,6 +67,9 @@ pnpm run build         # Production tsc -b + Vite bundle
 pnpm run test:e2e      # Playwright full browser workflow E2E against live stack
 ```
 
-### Production Container
+### Production Container & Independent AWS CI/CD
 
-Built via multi-stage Node 24 → non-root Nginx (`Dockerfile` + `nginx.conf`) with SPA history fallback and strict security headers (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`). Deployed independently via `.github/workflows/ci-cd.yml` using SHA-pinned actions and AWS GitHub OIDC.
+Built via multi-stage Node 24 → non-root Nginx (`Dockerfile` + `nginx.conf`) with SPA history fallback and strict security headers (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`).
+
+- **Continuous Integration:** `.github/workflows/frontend-ci.yml` (OpenAPI type generation, strict TypeScript check, ESLint, Vitest/RTL, Vite build, container runtime smoke test, Trivy scan & immutable `sha-<12>` Docker Hub publish).
+- **Continuous Deployment:** `.github/workflows/frontend-cd.yml` (authenticates via GitHub OIDC to `FinGuardAI-Frontend-DeploymentRole` — zero static AWS keys — and invokes `/opt/finguard-ai/deployment/deploy-frontend.sh` via AWS SSM without ever restarting the backend or touching Amazon RDS). Shared AWS Terraform infrastructure is owned solely by [`finguard-ai-backend`](https://github.com/akintoyesodeinde/finguard-ai-backend).
