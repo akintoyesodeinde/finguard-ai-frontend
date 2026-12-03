@@ -130,11 +130,25 @@ export interface AuthMeResponse {
   environment: string;
 }
 
+export interface SandboxDemoAccount {
+  email: string;
+  role_label: string;
+  role_code: string;
+  password: string;
+}
+
+export interface SandboxDemoAccountsResponse {
+  enabled: boolean;
+  environment?: string;
+  accounts: SandboxDemoAccount[];
+}
+
 export const api = {
   // Auth
   me: () => apiRequest<AuthMeResponse>("/auth/me"),
   oidcLoginUrl: () =>
     apiRequest<{ provider: string; authorization_url: string; pkce_method: string }>("/auth/login"),
+  sandboxDemoAccounts: () => apiRequest<SandboxDemoAccountsResponse>("/auth/sandbox-demo-accounts"),
   sandboxLogin: (payload: { email: string; password: string; mfa_code?: string }) =>
     apiRequest<{ authenticated: boolean; csrf_token: string; email: string }>("/auth/sandbox-login", {
       method: "POST",

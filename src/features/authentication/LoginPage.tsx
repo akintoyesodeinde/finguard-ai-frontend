@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Lock, Shield, ExternalLink } from "lucide-react";
-import { api, ApiProblemError } from "@/api/client";
+import { Lock, Shield, ExternalLink, Copy, Check, KeyRound } from "lucide-react";
+import { api, ApiProblemError, type SandboxDemoAccount } from "@/api/client";
 import { Button, Card } from "@/components/ui/primitives";
 
 const loginSchema = z.object({
@@ -15,19 +16,33 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
-const DEMO_IDENTITIES = [
-  { email: "admin@finguard.example", role: "Institution Admin" },
-  { email: "risk@finguard.example", role: "Risk Manager" },
-  { email: "analyst@finguard.example", role: "Fraud Analyst" },
-  { email: "compliance@finguard.example", role: "Compliance Officer" },
-  { email: "ml@finguard.example", role: "ML Engineer" },
-  { email: "auditor@finguard.example", role: "Auditor" },
+const FALLBACK_DEMO_IDENTITIES: SandboxDemoAccount[] = [
+  { email: "admin@finguard.example", role_label: "Institution Admin", role_code: "INSTITUTION_ADMIN", password: "" },
+  { email: "risk@finguard.example", role_label: "Risk Manager", role_code: "RISK_MANAGER", password: "" },
+  { email: "analyst@finguard.example", role_label: "Fraud Analyst", role_code: "FRAUD_ANALYST", password: "" },
+  { email: "compliance@finguard.example", role_label: "Compliance Officer", role_code: "COMPLIANCE_OFFICER", password: "" },
+  { email: "ml@finguard.example", role_label: "ML Engineer", role_code: "ML_ENGINEER", password: "" },
+  { email: "auditor@finguard.example", role_label: "Auditor", role_code: "AUDITOR", password: "" },
+  { email: "demo@finguard.example", role_label: "Demo Viewer", role_code: "DEMO_VIEWER", password: "" },
 ];
 
 export function LoginPage() {
   const navigate = useNavigate();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [oidcLoading, setOidcLoading] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
+
+  const demoQuery = useQuery({
+    queryKey: ["sandbox-demo-accounts"],
+    queryFn: () => api.sandboxDemoAccounts(),
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  const demoAccounts: SandboxDemoAccount[] =
+    demoQuery.data?.enabled && demoQuery.data.accounts.length > 0
+      ? demoQuery.data.accounts
+      : FALLBACK_DEMO_IDENTITIES;
 
   const {
     register,
@@ -38,6 +53,25 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "risk@finguard.example", password: "", mfa_code: "" },
   });
+
+  const fillAccount = (acct: SandboxDemoAccount) => {
+    setValue("email", acct.email, { shouldValidate: true });
+    if (acct.password) {
+      setValue("password", acct.password, { shouldValidate: true });
+    }
+    setErrorMsg(null);
+  };
+
+  const copyPassword = async (acct: SandboxDemoAccount) => {
+    if (!acct.password || typeof navigator === "undefined" || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(acct.password);
+      setCopiedEmail(acct.email);
+      window.setTimeout(() => setCopiedEmail(null), 1800);
+    } catch {
+      // Clipboard write unavailable in non-secure context; password remains visible in UI
+    }
+  };
 
   const onSubmit = async (values: LoginFormValues) => {
     setErrorMsg(null);
@@ -72,8 +106,8 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0F172A] px-4 py-12">
-      <div className="w-full max-w-md space-y-6">
+    <div className="flex min-h-screen items-center justify-center bg-[#0F172A] px-4 py-10">
+      <div className="w-full max-w-2xl space-y-6">
         <div className="text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-lg">
             <Shield className="h-7 w-7" />
@@ -168,23 +202,79 @@ export function LoginPage() {
           </Button>
 
           <div className="mt-5 border-t border-slate-800 pt-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Sandbox Demo Identities (Click to Fill Email)
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                <KeyRound className="h-3.5 w-3.5" />
+                Seeded AWS Sandbox Demo Accounts (Click Any Role to Auto-Fill)
+              </div>
+              <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">
+                7 RBAC Roles
+              </span>
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
-              {DEMO_IDENTITIES.map((d) => (
-                <button
-                  key={d.email}
-                  type="button"
-                  onClick={() => setValue("email", d.email)}
-                  className="rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5 text-left text-[11px] text-slate-300 hover:border-blue-600 hover:text-white"
-                >
-                  <div className="font-medium text-blue-400">{d.role}</div>
-                  <div className="truncate text-slate-400">{d.email}</div>
-                </button>
-              ))}
+
+            <div className="mt-2.5 overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
+                    <th className="px-3 py-2 font-semibold">Role</th>
+                    <th className="px-3 py-2 font-semibold">Username (Email)</th>
+                    <th className="px-3 py-2 font-semibold">Sandbox Password</th>
+                    <th className="px-3 py-2 text-right font-semibold">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {demoAccounts.map((acct) => (
+                    <tr
+                      key={acct.email}
+                      className="transition-colors hover:bg-slate-900/90"
+                    >
+                      <td className="px-3 py-2 align-middle">
+                        <div className="font-medium text-blue-400">{acct.role_label}</div>
+                        <div className="font-mono text-[10px] text-slate-500">{acct.role_code}</div>
+                      </td>
+                      <td className="px-3 py-2 align-middle font-mono text-[11px] text-slate-200">
+                        {acct.email}
+                      </td>
+                      <td className="px-3 py-2 align-middle">
+                        {acct.password ? (
+                          <div className="flex items-center gap-1.5">
+                            <code className="select-all rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300">
+                              {acct.password}
+                            </code>
+                            <button
+                              type="button"
+                              aria-label={`Copy password for ${acct.email}`}
+                              onClick={() => void copyPassword(acct)}
+                              className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                              title="Copy password"
+                            >
+                              {copiedEmail === acct.email ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">Sandbox API offline</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right align-middle">
+                        <button
+                          type="button"
+                          onClick={() => fillAccount(acct)}
+                          className="rounded-md border border-blue-700/70 bg-blue-600/20 px-2.5 py-1 text-[11px] font-medium text-blue-300 hover:bg-blue-600 hover:text-white"
+                        >
+                          Use Account
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <p className="mt-2 text-[11px] text-slate-500">
+
+            <p className="mt-2.5 text-[11px] text-slate-500">
               Sessions use HttpOnly cookies with CSRF protection. No tokens are stored in localStorage.
             </p>
           </div>
